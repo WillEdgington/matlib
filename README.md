@@ -12,6 +12,7 @@ Built as part of a [self-directed C curriculum](https://github.com/WillEdgington
 - [**Pseudo-Random Number Generator**](#pseudo-random-number-generator)
 - [**Matrix**](#matrix)
 - [**Tensor**](#tensor)
+- [**Performance Metrics**](#performance-metrics)
 - [**Contact**](#contact)
 
 ---
@@ -35,7 +36,7 @@ make debug      # Builds with debug symbols and sanitisers
 **clean:**
 ```sh
 make clean_deps # Cleans compiled binaries, .o, .a, and .d files (including compiled dependencies)
-make clean      # Cleans compiled binaries, .o, and .d files (just for matlib)
+make clean      # Cleans compiled binaries, .o, .a, and .d files (just for matlib)
 ```
 
 ---
@@ -162,6 +163,12 @@ float avg = matlib_tensor_mean(p);
 matlib_tensor_free(t);
 matlib_tensor_free(p);
 ```
+
+---
+
+## Performance Metrics
+
+To see the full history of `matlib` performance benchmark metrics and to run the benchmarks on your own machine check out [`matlib-metrics`](https://github.com/WillEdgington/matlib-metrics).
 
 ---
 
