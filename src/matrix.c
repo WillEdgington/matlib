@@ -6,6 +6,11 @@
 #define ALIGNMENT_VAL 32
 #define TILE_SIZE 8
 
+// Cache-tile sizes for C = A * B (A: m x k, B: k x n, C: m x n)
+#define MATMUL_MC 64
+#define MATMUL_KC 256
+#define MATMUL_NC 256
+
 Matrix *matlib_matrix_create(size_t rows, size_t cols) {
   if (rows == 0 || cols == 0) {
     return NULL;
@@ -188,20 +193,66 @@ Matrix *matlib_matrix_scale(const Matrix *mat, float scalar) {
 }
 
 Matrix *matlib_matrix_mul(const Matrix *a, const Matrix *b) {
+  const size_t m = a->rows;
+  const size_t k = a->cols;
+  const size_t n = b->cols;
+
   Matrix *c = matlib_matrix_zeros(a->rows, b->cols);
   if (c == NULL) {
     return NULL;
   }
 
-  size_t m = a->rows;
-  size_t k = a->cols;
-  size_t n = b->cols;
+  const float *restrict a_ptr = a->data;
+  const float *restrict b_ptr = b->data;
+  float *restrict c_ptr = c->data;
 
-  for (size_t i = 0; i < m; i++) {
-    for (size_t p = 0; p < k; p++) {
-      float a_val = a->data[(i * k) + p];
-      for (size_t j = 0; j < n; j++) {
-        c->data[(i * n) + j] += a_val * b->data[(p * n) + j];
+  for (size_t i_start = 0; i_start < m; i_start += MATMUL_MC) {
+    const size_t i_end = (i_start + MATMUL_MC < m) ? (i_start + MATMUL_MC) : m;
+
+    for (size_t p_start = 0; p_start < k; p_start += MATMUL_KC) {
+      const size_t p_end =
+          (p_start + MATMUL_KC < k) ? (p_start + MATMUL_KC) : k;
+
+      for (size_t j_start = 0; j_start < n; j_start += MATMUL_NC) {
+        const size_t j_end =
+            (j_start + MATMUL_NC < n) ? (j_start + MATMUL_NC) : n;
+
+        // 4-row unroll
+        size_t i = i_start;
+        for (; i + 4 <= i_end; i += 4) {
+          float *restrict c0 = c_ptr + (i + 0) * n;
+          float *restrict c1 = c_ptr + (i + 1) * n;
+          float *restrict c2 = c_ptr + (i + 2) * n;
+          float *restrict c3 = c_ptr + (i + 3) * n;
+
+          for (size_t p = p_start; p < p_end; p++) {
+            const float a0 = a_ptr[(i + 0) * k + p];
+            const float a1 = a_ptr[(i + 1) * k + p];
+            const float a2 = a_ptr[(i + 2) * k + p];
+            const float a3 = a_ptr[(i + 3) * k + p];
+            const float *restrict b_row = b_ptr + (p * n);
+
+            for (size_t j = j_start; j < j_end; j++) {
+              const float b_val = b_row[j];
+              c0[j] += a0 * b_val;
+              c1[j] += a1 * b_val;
+              c2[j] += a2 * b_val;
+              c3[j] += a3 * b_val;
+            }
+          }
+        }
+
+        // remainder rows withing the current [i_start, i_end) tile
+        for (; i < i_end; i++) {
+          float *restrict c_row = c_ptr + (i * n);
+          for (size_t p = p_start; p < p_end; p++) {
+            const float a_val = a_ptr[i * k + p];
+            const float *restrict b_row = b_ptr + (p * n);
+            for (size_t j = j_start; j < j_end; j++) {
+              c_row[j] += a_val * b_row[j];
+            }
+          }
+        }
       }
     }
   }
