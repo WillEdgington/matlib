@@ -36,6 +36,8 @@ CTEST(SUITE_NAME, test_tensor_create_3d_valid) {
                 "Tensor->total_size should be product of shape (3D)");
   ASSERT((uintptr_t)t->data % 32 == 0,
          "Pointer to tensor data should be 32-byte alligned");
+  ASSERT(t->is_contiguous,
+         "tensor->is_contiguous should be true for newly created tensor (3D)");
 
   ASSERT_INT_EQ(t->shape[0], 2, "");
   ASSERT_INT_EQ(t->shape[1], 3, "");
@@ -57,6 +59,8 @@ CTEST(SUITE_NAME, test_tensor_create_5d_valid) {
   ASSERT_INT_EQ(t->ndim, 5, "Tensor->ndim should match input ndim (5D)");
   ASSERT_INT_EQ(t->total_size, 240,
                 "Tensor->total_size should be product of shape (5D)");
+  ASSERT(t->is_contiguous,
+         "tensor->is_contiguous should be true for newly created tensor (5D)");
 
   ASSERT_INT_EQ(t->shape[0], 3, "");
   ASSERT_INT_EQ(t->shape[1], 4, "");
@@ -104,6 +108,8 @@ CTEST(SUITE_NAME, test_tensor_zeros_valid) {
   ASSERT_INT_EQ(
       t->total_size, 72,
       "Zero-initialised tensor total_size value should be product of shape");
+  ASSERT(t->is_contiguous,
+         "tensor->is_contiguous should be true for zero-initialised tensor");
 
   ASSERT_INT_EQ(t->shape[0], 2, "");
   ASSERT_INT_EQ(t->shape[1], 6, "");
@@ -155,6 +161,8 @@ CTEST(SUITE_NAME, test_tensor_ones_valid) {
   ASSERT_INT_EQ(
       t->total_size, 12,
       "One-initialised tensor total_size value should be product of shape");
+  ASSERT(t->is_contiguous,
+         "tensor->is_contiguous should be true for one-initialised tensor");
 
   ASSERT_INT_EQ(t->shape[0], 2, "");
   ASSERT_INT_EQ(t->shape[1], 6, "");
@@ -203,6 +211,9 @@ CTEST(SUITE_NAME, test_tensor_rand_valid) {
   ASSERT_INT_EQ(t->total_size, 84,
                 "Randomly-initialised tensor total_size value should be "
                 "product of shape");
+  ASSERT(
+      t->is_contiguous,
+      "tensor->is_contiguous should be true for randomly-initialised tensor");
 
   ASSERT_INT_EQ(t->shape[0], 4, "");
   ASSERT_INT_EQ(t->shape[1], 3, "");
@@ -287,6 +298,8 @@ CTEST(SUITE_NAME, test_tensor_reshape_valid) {
                                 "Tensor pointer for valid total_size");
   ASSERT_INT_EQ(reshaped->ndim, 2, "Reshaped ndim should match new_ndim");
   ASSERT_INT_EQ(reshaped->total_size, 24, "Total size must remain invariant");
+  ASSERT(reshaped->is_contiguous,
+         "tensor->is_contiguous should be true for reshaped tensor");
 
   ASSERT_INT_EQ(reshaped->shape[0], 4, "");
   ASSERT_INT_EQ(reshaped->shape[1], 6, "");
