@@ -1,14 +1,22 @@
 #ifndef MATLIB_TENSOR_H
 #define MATLIB_TENSOR_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 typedef struct {
+  size_t refcount;
+  float *data;
+} TensorBuffer;
+
+typedef struct {
   size_t ndim;
+  size_t total_size;
+  TensorBuffer *buffer;
   size_t *shape;
   size_t *strides;
   float *data;
-  size_t total_size;
+  bool is_contiguous;
 } Tensor;
 
 Tensor *matlib_tensor_create(size_t ndim, const size_t *shape);

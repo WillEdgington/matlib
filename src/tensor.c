@@ -17,10 +17,13 @@ Tensor *matlib_tensor_create(size_t ndim, const size_t *shape) {
 
   tensor->ndim = ndim;
 
+  tensor->buffer = (TensorBuffer *)malloc(sizeof(TensorBuffer));
   tensor->shape = (size_t *)malloc(ndim * sizeof(size_t));
   tensor->strides = (size_t *)malloc(ndim * sizeof(size_t));
 
-  if (tensor->shape == NULL || tensor->strides == NULL) {
+  if (tensor->buffer == NULL || tensor->shape == NULL ||
+      tensor->strides == NULL) {
+    free(tensor->buffer);
     free(tensor->shape);
     free(tensor->strides);
     free(tensor);
@@ -36,6 +39,7 @@ Tensor *matlib_tensor_create(size_t ndim, const size_t *shape) {
   tensor->total_size = current_size;
 
   if (current_size == 0) {
+    free(tensor->buffer);
     free(tensor->shape);
     free(tensor->strides);
     free(tensor);
@@ -56,13 +60,18 @@ Tensor *matlib_tensor_create(size_t ndim, const size_t *shape) {
   size_t rem = alloc_size % ALIGNMENT_VAL;
   alloc_size += rem == 0 ? 0 : ALIGNMENT_VAL - rem;
 
-  tensor->data = (float *)aligned_alloc(ALIGNMENT_VAL, alloc_size);
-  if (tensor->data == NULL) {
+  tensor->buffer->data = (float *)aligned_alloc(ALIGNMENT_VAL, alloc_size);
+  if (tensor->buffer->data == NULL) {
+    free(tensor->buffer);
     free(tensor->shape);
     free(tensor->strides);
     free(tensor);
     return NULL;
   }
+
+  tensor->buffer->refcount = 1;
+  tensor->data = tensor->buffer->data;
+  tensor->is_contiguous = true;
 
   return tensor;
 }
@@ -71,7 +80,12 @@ void matlib_tensor_free(Tensor *tensor) {
   if (tensor != NULL) {
     free(tensor->shape);
     free(tensor->strides);
-    free(tensor->data);
+
+    tensor->buffer->refcount -= 1;
+    if (tensor->buffer->refcount == 0) {
+      free(tensor->buffer->data);
+      free(tensor->buffer);
+    }
     free(tensor);
   }
 }
