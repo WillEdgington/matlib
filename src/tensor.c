@@ -160,30 +160,38 @@ Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
 }
 
 Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
-  size_t new_shape[tensor->ndim];
-  for (size_t i = 0; i < tensor->ndim; i++) {
-    new_shape[i] = tensor->shape[axes[i]];
-  }
-
-  Tensor *new = matlib_tensor_create(tensor->ndim, new_shape);
+  Tensor *new = (Tensor *)malloc(sizeof(Tensor));
   if (new == NULL) {
     return NULL;
   }
 
-  size_t coords[tensor->ndim];
-  for (size_t i = 0; i < new->total_size; i++) {
-    size_t temp = i;
-    for (int dim = (int)tensor->ndim - 1; dim >= 0; dim--) {
-      coords[dim] = temp % new->shape[dim];
-      temp /= new->shape[dim];
-    }
+  new->ndim = tensor->ndim;
+  new->total_size = tensor->total_size;
 
-    size_t orig_flat_idx = 0;
-    for (size_t dim = 0; dim < tensor->ndim; dim++) {
-      orig_flat_idx += coords[dim] * tensor->strides[axes[dim]];
-    }
+  new->shape = (size_t *)malloc(new->ndim * sizeof(size_t));
+  new->strides = (size_t *)malloc(new->ndim * sizeof(size_t));
+  if (new->shape == NULL || new->strides == NULL) {
+    free(new->shape);
+    free(new->strides);
+    free(new);
+    return NULL;
+  }
 
-    new->data[i] = tensor->data[orig_flat_idx];
+  new->buffer = tensor->buffer;
+  new->buffer->refcount++;
+  new->data = new->buffer->data;
+
+  for (size_t i = 0; i < tensor->ndim; i++) {
+    new->shape[i] = tensor->shape[axes[i]];
+    new->strides[i] = tensor->strides[axes[i]];
+  }
+
+  new->is_contiguous = true;
+  for (size_t i = 1; i < tensor->ndim; i++) {
+    if (new->strides[i - 1] < new->strides[i]) {
+      new->is_contiguous = false;
+      break;
+    }
   }
 
   return new;
