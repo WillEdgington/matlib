@@ -350,16 +350,18 @@ CTEST(SUITE_NAME, test_tensor_permute_valid_3d) {
   ASSERT_PTR_NOT_NULL(
       permuted, "matlib_tensor_permute() should return a valid tensor pointer");
   ASSERT_INT_EQ(permuted->ndim, 3, "Permuted ndim should match original ndim");
+  ASSERT(!permuted->is_contiguous,
+         "Permuted tensor is_contiguous member should be false");
 
   // shape permutation = {4, 2, 3}
   ASSERT_INT_EQ(permuted->shape[0], 4, "");
   ASSERT_INT_EQ(permuted->shape[1], 2, "");
   ASSERT_INT_EQ(permuted->shape[2], 3, "");
 
-  // stride permutation = {6, 3, 1}
-  ASSERT_INT_EQ(permuted->strides[0], 6, "");
-  ASSERT_INT_EQ(permuted->strides[1], 3, "");
-  ASSERT_INT_EQ(permuted->strides[2], 1, "");
+  // stride permutation = {1, 12, 4}
+  ASSERT_INT_EQ(permuted->strides[0], 1, "");
+  ASSERT_INT_EQ(permuted->strides[1], 12, "");
+  ASSERT_INT_EQ(permuted->strides[2], 4, "");
 
   size_t coords_perm[] = {3, 1, 2};
   ASSERT_DOUBLE_EQ(
