@@ -147,6 +147,36 @@ void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val) {
   tensor->data[flat_idx] = val;
 }
 
+Tensor *matlib_tensor_copy(Tensor *tensor) {
+  // return a contiguous deep-copy of tensor
+  Tensor *t_copy = matlib_tensor_create(tensor->ndim, tensor->shape);
+  if (t_copy == NULL) {
+    return NULL;
+  }
+
+  size_t coords[tensor->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t src_offset = 0;
+  for (size_t dst_i = 0; dst_i < tensor->total_size; dst_i++) {
+    t_copy->data[dst_i] = tensor->data[src_offset];
+
+    for (int d = (int)tensor->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      src_offset += tensor->strides[d];
+
+      if (coords[d] < tensor->shape[d]) {
+        break;
+      }
+
+      src_offset -= coords[d] * tensor->strides[d];
+      coords[d] = 0;
+    }
+  }
+
+  return t_copy;
+}
+
 Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
                               const size_t *new_shape) {
   Tensor *new = matlib_tensor_create(new_ndim, new_shape);
