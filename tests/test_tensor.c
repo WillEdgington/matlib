@@ -285,6 +285,54 @@ CTEST(SUITE_NAME, test_tensor_set_2d_in_bound) {
   matlib_tensor_free(t);
 }
 
+CTEST(SUITE_NAME, test_tensor_copy) {
+  size_t shape[] = {2, 1};
+  Tensor *t = matlib_tensor_rand(2, shape, -1.0f, 1.0f);
+  Tensor *t_copy = matlib_tensor_copy(t);
+
+  ASSERT_PTR_NOT_NULL(t_copy, "Expected non-NULL copy of contiguous tensor");
+  ASSERT(t != t_copy, "Expected copy to be a distinct Tensor instance");
+  ASSERT(t->buffer != t_copy->buffer,
+         "Expected copy to own a separate TensorBuffer");
+  ASSERT(t->data != t_copy->data,
+         "Expected copy to own separate element storage");
+  ASSERT_INT_EQ(t->buffer->refcount, 1,
+                "Expected original buffer refcount to remain 1");
+  ASSERT_INT_EQ(t_copy->buffer->refcount, 1,
+                "Expected copy buffer refcount to be 1");
+
+  ASSERT(t_copy->is_contiguous, "Expected copy tensor to be contiguous");
+
+  ASSERT(t->data[0] == t_copy->data[0], "");
+  ASSERT(t->data[1] == t_copy->data[1], "");
+
+  matlib_tensor_free(t_copy);
+  matlib_tensor_free(t);
+}
+
+CTEST(SUITE_NAME, test_tensor_copy_permuted_becomes_contiguous) {
+  size_t shape[] = {2, 3};
+  size_t axes[] = {1, 0};
+
+  Tensor *t = matlib_tensor_rand(2, shape, -1.0f, 1.0f);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+  Tensor *t_copy = matlib_tensor_copy(perm);
+
+  ASSERT(t_copy->is_contiguous,
+         "Expected copy of permuted tensor to be contiguous");
+
+  ASSERT(t_copy->data[0] == perm->data[0], "");
+  ASSERT(t_copy->data[1] == perm->data[3], "");
+  ASSERT(t_copy->data[2] == perm->data[1], "");
+  ASSERT(t_copy->data[3] == perm->data[4], "");
+  ASSERT(t_copy->data[4] == perm->data[2], "");
+  ASSERT(t_copy->data[5] == perm->data[5], "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
+  matlib_tensor_free(t_copy);
+}
+
 CTEST(SUITE_NAME, test_tensor_reshape_valid) {
   size_t shape[] = {2, 3, 4};
   Tensor *t = matlib_tensor_zeros(3, shape);
