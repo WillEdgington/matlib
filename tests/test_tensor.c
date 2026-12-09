@@ -302,6 +302,10 @@ CTEST(SUITE_NAME, test_tensor_copy) {
                 "Expected copy buffer refcount to be 1");
 
   ASSERT(t_copy->is_contiguous, "Expected copy tensor to be contiguous");
+  ASSERT_INT_EQ(t_copy->ndim, 2,
+                "Expected copy tensor to have same ndim value");
+  ASSERT_INT_EQ(t_copy->total_size, 2,
+                "Expected copy tensor to have same total_size");
 
   ASSERT(t->data[0] == t_copy->data[0], "");
   ASSERT(t->data[1] == t_copy->data[1], "");
@@ -331,6 +335,64 @@ CTEST(SUITE_NAME, test_tensor_copy_permuted_becomes_contiguous) {
   matlib_tensor_free(t);
   matlib_tensor_free(perm);
   matlib_tensor_free(t_copy);
+}
+
+CTEST(SUITE_NAME, test_tensor_contiguous) {
+  size_t shape[] = {2, 4, 3};
+  Tensor *t = matlib_tensor_rand(3, shape, -1.0f, 1.0f);
+  Tensor *t_cont = matlib_tensor_contiguous(t);
+
+  ASSERT_PTR_NOT_NULL(t_cont, "Expected non-NULL view from contiguous tensor");
+  ASSERT(t != t_cont,
+         "Expected contiguous view to be a distinct Tensor struct");
+  ASSERT(t->buffer == t_cont->buffer,
+         "Expected contiguous view to share TensorBuffer");
+  ASSERT(t->data == t_cont->data,
+         "Expected contiguous view to point to same data");
+  ASSERT_INT_EQ(t_cont->buffer->refcount, 2,
+                "Expected buffer refcount to increment to 2");
+
+  ASSERT(t_cont->is_contiguous,
+         "Expected returned view to be marked contiguous");
+  ASSERT_INT_EQ(t_cont->ndim, 3, "Expected ndim to remain 3");
+  ASSERT_INT_EQ(t_cont->total_size, 24, "Expected total_size to remain 24");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(t_cont);
+}
+
+CTEST(SUITE_NAME, test_tensor_contiguous_transforms_non_contiguous) {
+  size_t shape[] = {3, 2};
+  size_t axes[] = {1, 0};
+
+  Tensor *t = matlib_tensor_rand(2, shape, -1.0f, 1.0f);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+  Tensor *t_cont = matlib_tensor_contiguous(perm);
+
+  ASSERT_PTR_NOT_NULL(
+      t_cont, "Expected non-NULL materialised tensor from permuted view");
+  ASSERT(t_cont != perm,
+         "Expected contiguous tensor to be a distinct Tensor instance");
+  ASSERT(t_cont->buffer != perm->buffer,
+         "Expected materialised tensor to own a new TensorBuffer");
+  ASSERT(t_cont->data != perm->data,
+         "Expected materialised tensor to own separate data");
+  ASSERT_INT_EQ(t_cont->buffer->refcount, 1,
+                "Expected new buffer refcount to be 1");
+
+  ASSERT(t_cont->is_contiguous,
+         "Expected materialised tensor to be contiguous");
+
+  ASSERT(t_cont->data[0] == perm->data[0], "");
+  ASSERT(t_cont->data[1] == perm->data[2], "");
+  ASSERT(t_cont->data[2] == perm->data[4], "");
+  ASSERT(t_cont->data[3] == perm->data[1], "");
+  ASSERT(t_cont->data[4] == perm->data[3], "");
+  ASSERT(t_cont->data[5] == perm->data[5], "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
+  matlib_tensor_free(t_cont);
 }
 
 CTEST(SUITE_NAME, test_tensor_reshape_valid) {
