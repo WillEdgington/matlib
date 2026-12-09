@@ -147,7 +147,7 @@ void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val) {
   tensor->data[flat_idx] = val;
 }
 
-Tensor *matlib_tensor_copy(Tensor *tensor) {
+Tensor *matlib_tensor_copy(const Tensor *tensor) {
   // return a contiguous deep-copy of tensor
   Tensor *t_copy = matlib_tensor_create(tensor->ndim, tensor->shape);
   if (t_copy == NULL) {
@@ -177,7 +177,7 @@ Tensor *matlib_tensor_copy(Tensor *tensor) {
   return t_copy;
 }
 
-Tensor *matlib_tensor_contiguous(Tensor *tensor) {
+Tensor *matlib_tensor_contiguous(const Tensor *tensor) {
   // if not contiguous, make contiguous deep-copy
   if (!tensor->is_contiguous) {
     return matlib_tensor_copy(tensor);
@@ -214,13 +214,47 @@ Tensor *matlib_tensor_contiguous(Tensor *tensor) {
 
 Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
                               const size_t *new_shape) {
-  Tensor *new = matlib_tensor_create(new_ndim, new_shape);
-  if (new == NULL || new->total_size != tensor->total_size) {
-    matlib_tensor_free(new);
+  if (new_ndim == 0) {
     return NULL;
   }
 
-  memcpy(new->data, tensor->data, new->total_size * sizeof(float));
+  size_t *shape = malloc(new_ndim * sizeof(size_t));
+  size_t *strides = malloc(new_ndim * sizeof(size_t));
+  if (shape == NULL || strides == NULL) {
+    free(shape);
+    free(strides);
+    return NULL;
+  }
+
+  strides[new_ndim - 1] = 1;
+  for (int i = (int)new_ndim - 2; i >= 0; i--) {
+    strides[i] = strides[i + 1] * new_shape[i + 1];
+  }
+
+  size_t total_size = new_shape[0] * strides[0];
+  if (total_size != tensor->total_size) {
+    free(shape);
+    free(strides);
+    return NULL;
+  }
+
+  Tensor *new = matlib_tensor_contiguous(tensor);
+  if (new == NULL) {
+    free(shape);
+    free(strides);
+    return NULL;
+  }
+
+  free(new->shape);
+  free(new->strides);
+
+  new->ndim = new_ndim;
+  new->total_size = total_size;
+  new->strides = strides;
+  new->shape = shape;
+
+  memcpy(new->shape, new_shape, new_ndim * sizeof(size_t));
+
   return new;
 }
 
