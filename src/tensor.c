@@ -177,6 +177,41 @@ Tensor *matlib_tensor_copy(Tensor *tensor) {
   return t_copy;
 }
 
+Tensor *matlib_tensor_contiguous(Tensor *tensor) {
+  // if not contiguous, make contiguous deep-copy
+  if (!tensor->is_contiguous) {
+    return matlib_tensor_copy(tensor);
+  }
+
+  // contiguous, create new view
+  Tensor *new = (Tensor *)malloc(sizeof(Tensor));
+  if (new == NULL) {
+    return NULL;
+  }
+
+  new->ndim = tensor->ndim;
+  new->total_size = tensor->total_size;
+
+  new->shape = (size_t *)malloc(new->ndim * sizeof(size_t));
+  new->strides = (size_t *)malloc(new->ndim * sizeof(size_t));
+  if (new->shape == NULL || new->strides == NULL) {
+    free(new->shape);
+    free(new->strides);
+    free(new);
+    return NULL;
+  }
+
+  new->buffer = tensor->buffer;
+  new->buffer->refcount++;
+  new->data = new->buffer->data;
+
+  memcpy(new->shape, tensor->shape, new->ndim * sizeof(size_t));
+  memcpy(new->strides, tensor->strides, new->ndim * sizeof(size_t));
+
+  new->is_contiguous = true;
+  return new;
+}
+
 Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
                               const size_t *new_shape) {
   Tensor *new = matlib_tensor_create(new_ndim, new_shape);

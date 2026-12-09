@@ -31,6 +31,7 @@ float matlib_tensor_get(const Tensor *tensor, const size_t *coords);
 void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val);
 
 Tensor *matlib_tensor_copy(Tensor *tensor);
+Tensor *matlib_tensor_contiguous(Tensor *tensor);
 
 Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
                               const size_t *new_shape);
