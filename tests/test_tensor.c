@@ -482,6 +482,64 @@ CTEST(SUITE_NAME, test_tensor_permute_valid_3d) {
   matlib_tensor_free(permuted);
 }
 
+CTEST(SUITE_NAME, test_tensor_premute_reversion) {
+  const size_t shape[] = {2, 6, 5, 3};
+  const size_t axes[] = {1, 3, 0, 2};
+  const size_t axes_revert[] = {2, 0, 3, 1};
+
+  Tensor *t = matlib_tensor_create(4, shape);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+  Tensor *reversion = matlib_tensor_permute(perm, axes_revert);
+
+  ASSERT(reversion->is_contiguous, "Reverting a permuted tensor through "
+                                   "permutation should make contiguous tensor");
+
+  ASSERT_INT_EQ(reversion->shape[0], 2, "");
+  ASSERT_INT_EQ(reversion->shape[1], 6, "");
+  ASSERT_INT_EQ(reversion->shape[2], 5, "");
+  ASSERT_INT_EQ(reversion->shape[3], 3, "");
+
+  ASSERT_INT_EQ(reversion->strides[0], 90, "");
+  ASSERT_INT_EQ(reversion->strides[1], 15, "");
+  ASSERT_INT_EQ(reversion->strides[2], 3, "");
+  ASSERT_INT_EQ(reversion->strides[3], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
+  matlib_tensor_free(reversion);
+}
+
+CTEST(SUITE_NAME, test_tensor_permuted_reshape) {
+  const size_t shape[] = {2, 3};
+  const size_t axes[] = {1, 0};
+
+  Tensor *t = matlib_tensor_create(2, shape);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+
+  const size_t new_shape[] = {1, 1, 6};
+  Tensor *reshaped = matlib_tensor_reshape(perm, 3, new_shape);
+
+  ASSERT(reshaped->is_contiguous,
+         "Reshaped, permuted tensor should be contiguous");
+  ASSERT_INT_EQ(reshaped->buffer->refcount, 1,
+                "Reshaped, permuted tensor should contain new buffer");
+
+  ASSERT_INT_EQ(reshaped->strides[0], 6, "");
+  ASSERT_INT_EQ(reshaped->strides[1], 6, "");
+  ASSERT_INT_EQ(reshaped->strides[2], 1, "");
+
+  ASSERT(reshaped->data[0] == perm->data[0], "");
+  ASSERT(reshaped->data[1] == perm->data[3], "");
+  ASSERT(reshaped->data[2] == perm->data[1], "");
+  ASSERT(reshaped->data[3] == perm->data[4], "");
+  ASSERT(reshaped->data[4] == perm->data[2], "");
+  ASSERT(reshaped->data[5] == perm->data[5], "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
+  matlib_tensor_free(reshaped);
+}
+
 CTEST(SUITE_NAME, test_tensor_add_2d) {
   size_t shape[] = {2, 2};
   Tensor *a = matlib_tensor_rand(2, shape, -10.0f, 10.0f);
