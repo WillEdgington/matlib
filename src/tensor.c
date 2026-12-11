@@ -297,39 +297,156 @@ Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
 }
 
 Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b) {
-  Tensor *c = matlib_tensor_create(a->ndim, a->shape);
+  const size_t ndim = a->ndim;
+  const size_t *const shape = a->shape;
+
+  Tensor *c = matlib_tensor_create(ndim, shape);
   if (c == NULL) {
     return NULL;
   }
 
-  for (size_t i = 0; i < c->total_size; i++) {
-    c->data[i] = a->data[i] + b->data[i];
+  const size_t total_size = c->total_size;
+  const float *const a_data = a->data;
+  const float *const b_data = b->data;
+  float *restrict c_data = c->data;
+
+  // contiguous case
+  if (a->is_contiguous && b->is_contiguous) {
+    for (size_t i = 0; i < total_size; i++) {
+      c_data[i] = a_data[i] + b_data[i];
+    }
+    return c;
+  }
+
+  const size_t *const a_strides = a->strides;
+  const size_t *const b_strides = b->strides;
+
+  size_t coords[c->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t a_offset = 0;
+  size_t b_offset = 0;
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    c_data[dst_i] = a_data[a_offset] + b_data[b_offset];
+
+    // resolve offsets
+    for (int d = (int)c->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      a_offset += a_strides[d];
+      b_offset += b_strides[d];
+
+      if (coords[d] < shape[d]) {
+        break;
+      }
+
+      a_offset -= coords[d] * a_strides[d];
+      b_offset -= coords[d] * b_strides[d];
+      coords[d] = 0;
+    }
   }
 
   return c;
 }
 
 Tensor *matlib_tensor_sub(const Tensor *a, const Tensor *b) {
-  Tensor *c = matlib_tensor_create(a->ndim, a->shape);
+  const size_t ndim = a->ndim;
+  const size_t *const shape = a->shape;
+
+  Tensor *c = matlib_tensor_create(ndim, shape);
   if (c == NULL) {
     return NULL;
   }
 
-  for (size_t i = 0; i < c->total_size; i++) {
-    c->data[i] = a->data[i] - b->data[i];
+  const size_t total_size = c->total_size;
+  const float *const a_data = a->data;
+  const float *const b_data = b->data;
+  float *restrict c_data = c->data;
+
+  // contiguous case
+  if (a->is_contiguous && b->is_contiguous) {
+    for (size_t i = 0; i < total_size; i++) {
+      c_data[i] = a_data[i] - b_data[i];
+    }
+    return c;
+  }
+
+  const size_t *const a_strides = a->strides;
+  const size_t *const b_strides = b->strides;
+
+  size_t coords[c->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t a_offset = 0;
+  size_t b_offset = 0;
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    c_data[dst_i] = a_data[a_offset] - b_data[b_offset];
+
+    // resolve offsets
+    for (int d = (int)c->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      a_offset += a_strides[d];
+      b_offset += b_strides[d];
+
+      if (coords[d] < shape[d]) {
+        break;
+      }
+
+      a_offset -= coords[d] * a_strides[d];
+      b_offset -= coords[d] * b_strides[d];
+      coords[d] = 0;
+    }
   }
 
   return c;
 }
 
 Tensor *matlib_tensor_mul_elementwise(const Tensor *a, const Tensor *b) {
-  Tensor *c = matlib_tensor_create(a->ndim, a->shape);
+  const size_t ndim = a->ndim;
+  const size_t *const shape = a->shape;
+
+  Tensor *c = matlib_tensor_create(ndim, shape);
   if (c == NULL) {
     return NULL;
   }
 
-  for (size_t i = 0; i < c->total_size; i++) {
-    c->data[i] = a->data[i] * b->data[i];
+  const size_t total_size = c->total_size;
+  const float *const a_data = a->data;
+  const float *const b_data = b->data;
+  float *restrict c_data = c->data;
+
+  // contiguous case
+  if (a->is_contiguous && b->is_contiguous) {
+    for (size_t i = 0; i < total_size; i++) {
+      c_data[i] = a_data[i] * b_data[i];
+    }
+    return c;
+  }
+
+  const size_t *const a_strides = a->strides;
+  const size_t *const b_strides = b->strides;
+
+  size_t coords[c->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t a_offset = 0;
+  size_t b_offset = 0;
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    c_data[dst_i] = a_data[a_offset] * b_data[b_offset];
+
+    // resolve offsets
+    for (int d = (int)c->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      a_offset += a_strides[d];
+      b_offset += b_strides[d];
+
+      if (coords[d] < shape[d]) {
+        break;
+      }
+
+      a_offset -= coords[d] * a_strides[d];
+      b_offset -= coords[d] * b_strides[d];
+      coords[d] = 0;
+    }
   }
 
   return c;
