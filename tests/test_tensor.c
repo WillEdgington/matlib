@@ -462,6 +462,8 @@ CTEST(SUITE_NAME, test_tensor_permute_valid_3d) {
   ASSERT_INT_EQ(permuted->ndim, 3, "Permuted ndim should match original ndim");
   ASSERT(!permuted->is_contiguous,
          "Permuted tensor is_contiguous member should be false");
+  ASSERT(t->buffer == permuted->buffer,
+         "Permuted tensor should share buffer with origin");
 
   // shape permutation = {4, 2, 3}
   ASSERT_INT_EQ(permuted->shape[0], 4, "");
@@ -573,6 +575,31 @@ CTEST(SUITE_NAME, test_tensor_add_2d) {
   matlib_tensor_free(c);
 }
 
+CTEST(SUITE_NAME, test_tensor_add_non_contiguous) {
+  size_t shape_a[] = {2, 3};
+  size_t shape_b[] = {3, 2};
+  size_t axes[] = {1, 0};
+
+  Tensor *a = matlib_tensor_rand(2, shape_a, -10.0f, 10.0f);
+  Tensor *b = matlib_tensor_rand(2, shape_b, -10.0f, 10.0f);
+  Tensor *b_perm = matlib_tensor_permute(b, axes);
+  Tensor *c = matlib_tensor_add(a, b_perm);
+
+  ASSERT(c->is_contiguous, "");
+
+  ASSERT_DOUBLE_EQ(c->data[0], a->data[0] + b_perm->data[0], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[1], a->data[1] + b_perm->data[2], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[2], a->data[2] + b_perm->data[4], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[3], a->data[3] + b_perm->data[1], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[4], a->data[4] + b_perm->data[3], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[5], a->data[5] + b_perm->data[5], EPSILON_VAL, "");
+
+  matlib_tensor_free(a);
+  matlib_tensor_free(b);
+  matlib_tensor_free(b_perm);
+  matlib_tensor_free(c);
+}
+
 CTEST(SUITE_NAME, test_tensor_sub_3d) {
   size_t shape[] = {1, 3, 1};
   Tensor *a = matlib_tensor_rand(3, shape, -10.0f, 10.0f);
@@ -603,6 +630,31 @@ CTEST(SUITE_NAME, test_tensor_sub_3d) {
 
   matlib_tensor_free(a);
   matlib_tensor_free(b);
+  matlib_tensor_free(c);
+}
+
+CTEST(SUITE_NAME, test_tensor_sub_non_contiguous) {
+  size_t shape_a[] = {3, 2};
+  size_t shape_b[] = {2, 3};
+  size_t axes[] = {1, 0};
+
+  Tensor *a = matlib_tensor_rand(2, shape_a, -10.0f, 10.0f);
+  Tensor *b = matlib_tensor_rand(2, shape_b, -10.0f, 10.0f);
+  Tensor *b_perm = matlib_tensor_permute(b, axes);
+  Tensor *c = matlib_tensor_sub(a, b_perm);
+
+  ASSERT(c->is_contiguous, "");
+
+  ASSERT_DOUBLE_EQ(c->data[0], a->data[0] - b_perm->data[0], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[1], a->data[1] - b_perm->data[3], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[2], a->data[2] - b_perm->data[1], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[3], a->data[3] - b_perm->data[4], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[4], a->data[4] - b_perm->data[2], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[5], a->data[5] - b_perm->data[5], EPSILON_VAL, "");
+
+  matlib_tensor_free(a);
+  matlib_tensor_free(b);
+  matlib_tensor_free(b_perm);
   matlib_tensor_free(c);
 }
 
@@ -641,6 +693,31 @@ CTEST(SUITE_NAME, test_tensor_mul_elementwise_4d) {
 
   matlib_tensor_free(a);
   matlib_tensor_free(b);
+  matlib_tensor_free(c);
+}
+
+CTEST(SUITE_NAME, test_tensor_mul_elementwise_non_contiguous) {
+  size_t shape_a[] = {1, 3, 2};
+  size_t shape_b[] = {2, 1, 3};
+  size_t axes[] = {1, 2, 0};
+
+  Tensor *a = matlib_tensor_rand(3, shape_a, -10.0f, 10.0f);
+  Tensor *b = matlib_tensor_rand(3, shape_b, -10.0f, 10.0f);
+  Tensor *b_perm = matlib_tensor_permute(b, axes);
+  Tensor *c = matlib_tensor_mul_elementwise(a, b_perm);
+
+  ASSERT(c->is_contiguous, "");
+
+  ASSERT_DOUBLE_EQ(c->data[0], a->data[0] * b_perm->data[0], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[1], a->data[1] * b_perm->data[3], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[2], a->data[2] * b_perm->data[1], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[3], a->data[3] * b_perm->data[4], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[4], a->data[4] * b_perm->data[2], EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(c->data[5], a->data[5] * b_perm->data[5], EPSILON_VAL, "");
+
+  matlib_tensor_free(a);
+  matlib_tensor_free(b);
+  matlib_tensor_free(b_perm);
   matlib_tensor_free(c);
 }
 
