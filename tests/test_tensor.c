@@ -752,6 +752,29 @@ CTEST(SUITE_NAME, test_tensor_add_scalar_3d) {
   matlib_tensor_free(res);
 }
 
+CTEST(SUITE_NAME, test_tensor_add_scalar_non_contiguous) {
+  size_t shape[] = {2, 3};
+  size_t axes[] = {1, 0};
+
+  Tensor *t = matlib_tensor_rand(2, shape, -10.0f, 10.0f);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+
+  Tensor *res = matlib_tensor_add_scalar(perm, 3.23f);
+
+  ASSERT(res->is_contiguous, "");
+
+  ASSERT_DOUBLE_EQ(res->data[0], perm->data[0] + 3.23f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[1], perm->data[3] + 3.23f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[2], perm->data[1] + 3.23f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[3], perm->data[4] + 3.23f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[4], perm->data[2] + 3.23f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[5], perm->data[5] + 3.23f, EPSILON_VAL, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
+  matlib_tensor_free(res);
+}
+
 CTEST(SUITE_NAME, test_tensor_sub_scalar_4d) {
   size_t shape[] = {1, 2, 2, 1};
   Tensor *t = matlib_tensor_rand(4, shape, -10.0f, 10.0f);
@@ -787,6 +810,29 @@ CTEST(SUITE_NAME, test_tensor_sub_scalar_4d) {
   matlib_tensor_free(res);
 }
 
+CTEST(SUITE_NAME, test_tensor_sub_scalar_non_contiguous) {
+  size_t shape[] = {3, 2};
+  size_t axes[] = {1, 0};
+
+  Tensor *t = matlib_tensor_rand(2, shape, -10.0f, 10.0f);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+
+  Tensor *res = matlib_tensor_sub_scalar(perm, 12.4f);
+
+  ASSERT(res->is_contiguous, "");
+
+  ASSERT_DOUBLE_EQ(res->data[0], perm->data[0] - 12.4f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[1], perm->data[2] - 12.4f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[2], perm->data[4] - 12.4f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[3], perm->data[1] - 12.4f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[4], perm->data[3] - 12.4f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[5], perm->data[5] - 12.4f, EPSILON_VAL, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
+  matlib_tensor_free(res);
+}
+
 CTEST(SUITE_NAME, test_tensor_scale_2d) {
   size_t shape[] = {3, 1};
   Tensor *t = matlib_tensor_rand(2, shape, -10.0f, 10.0f);
@@ -813,6 +859,29 @@ CTEST(SUITE_NAME, test_tensor_scale_2d) {
                    "Element at flat index 2 should equal input * scalar");
 
   matlib_tensor_free(t);
+  matlib_tensor_free(res);
+}
+
+CTEST(SUITE_NAME, test_tensor_scale_non_contiguous) {
+  size_t shape[] = {1, 3, 1, 2};
+  size_t axes[] = {2, 3, 1, 0};
+
+  Tensor *t = matlib_tensor_rand(4, shape, -10.0f, 10.0f);
+  Tensor *perm = matlib_tensor_permute(t, axes);
+
+  Tensor *res = matlib_tensor_scale(perm, 4.2f);
+
+  ASSERT(res->is_contiguous, "");
+
+  ASSERT_DOUBLE_EQ(res->data[0], perm->data[0] * 4.2f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[1], perm->data[2] * 4.2f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[2], perm->data[4] * 4.2f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[3], perm->data[1] * 4.2f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[4], perm->data[3] * 4.2f, EPSILON_VAL, "");
+  ASSERT_DOUBLE_EQ(res->data[5], perm->data[5] * 4.2f, EPSILON_VAL, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(perm);
   matlib_tensor_free(res);
 }
 
