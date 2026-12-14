@@ -1,14 +1,22 @@
 #ifndef MATLIB_TENSOR_H
 #define MATLIB_TENSOR_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 typedef struct {
+  size_t refcount;
+  float *data;
+} TensorBuffer;
+
+typedef struct {
   size_t ndim;
+  size_t total_size;
+  TensorBuffer *buffer;
   size_t *shape;
   size_t *strides;
   float *data;
-  size_t total_size;
+  bool is_contiguous;
 } Tensor;
 
 Tensor *matlib_tensor_create(size_t ndim, const size_t *shape);
@@ -21,6 +29,9 @@ Tensor *matlib_tensor_rand(size_t ndim, const size_t *shape, float min,
 
 float matlib_tensor_get(const Tensor *tensor, const size_t *coords);
 void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val);
+
+Tensor *matlib_tensor_copy(const Tensor *tensor);
+Tensor *matlib_tensor_contiguous(const Tensor *tensor);
 
 Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
                               const size_t *new_shape);

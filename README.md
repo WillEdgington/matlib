@@ -114,31 +114,33 @@ matlib_matrix_free(c);
 
 ## `Tensor`
 
-Stores $N$-dimensional single-precision floats in a contiguous, row-major, 32-byte aligned buffer indexed via dynamic `shape` and `strides` arrays.
+Stores $N$-dimensional single-precision floats backed by a reference-counted, 32-byte aligned `TensorBuffer` (`refcount` + `data`), indexed via `shape`, `strides`, and `is_contiguous` metadata.
 
-* **Contract-based:** Performs no runtime bounds or shape checks (except verifying matching `total_size` in `reshape`); callers must pass valid coordinates and compatible shapes.
-* **Eager allocation:** All transformation and arithmetic operations return newly allocated, contiguous tensors.
+- **Contract-based:** Performs no runtime bounds or shape checks (except verifying matching `total_size` in `reshape`); callers must pass valid coordinates, axes, and compatible shapes.
+- **Shared buffers & zero-copy views:** `matlib_tensor_permute` returns a view sharing the input's `TensorBuffer` without copying element data; binary arithmetic returns a newly allocated tensor and handles both contiguous and non-contiguous inputs.
 
 **Lifecycle**
-- `Tensor *matlib_tensor_create(size_t ndim, const size_t *shape)`: Allocates an uninitialised `Tensor` (`NULL` if `ndim == 0` or any dimension is `0`).
-- `void matlib_tensor_free(Tensor *tensor)`: Frees shape, strides, aligned data, and `Tensor` metadata.
+- `Tensor *matlib_tensor_create(size_t ndim, const size_t *shape)`: Allocates an uninitialised contiguous `Tensor` and backing `TensorBuffer` (`NULL` if `ndim == 0` or any dimension is `0`).
+- `void matlib_tensor_free(Tensor *tensor)`: Frees `Tensor` metadata and decrements `buffer->refcount`, freeing the backing buffer only when `refcount` reaches `0`.
 - `Tensor *matlib_tensor_zeros(size_t ndim, const size_t *shape)`: Creates a zero-filled `Tensor`.
 - `Tensor *matlib_tensor_ones(size_t ndim, const size_t *shape)`: Creates a one-filled `Tensor`.
 - `Tensor *matlib_tensor_rand(size_t ndim, const size_t *shape, float min, float max)`: Creates a `Tensor` with uniform random floats in `[min, max]`.
 
 **Access & Structure**
-- `float matlib_tensor_get(const Tensor *tensor, const size_t *coords)`: Reads element at `coords`.
-- `void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val)`: Writes `val` to `coords`.
-- `Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim, const size_t *new_shape)`: Returns a reshaped copy (`NULL` on `total_size` mismatch).
-- `Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes)`: Returns a copy with dimensions reordered per `axes`.
+- `float matlib_tensor_get(const Tensor *tensor, const size_t *coords)`: Reads element at `coords` using `strides`.
+- `void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val)`: Writes `val` to `coords` using `strides`.
+- `Tensor *matlib_tensor_copy(const Tensor *tensor)`: Returns a fresh, contiguous copy in logical row-major order via odometer traversal.
+- `Tensor *matlib_tensor_contiguous(const Tensor *tensor)`: Returns a retained zero-copy view (`refcount++`) if already contiguous, or a fresh contiguous copy otherwise.
+- `Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim, const size_t *new_shape)`: Returns a reshaped tensor (`NULL` on `total_size` mismatch), materializing contiguity first if needed.
+- `Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes)`: Returns a zero-copy view with dimensions and strides reordered per `axes`.
 
 **Arithmetic**
-- `Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b)`: Element-wise `a + b`.
-- `Tensor *matlib_tensor_sub(const Tensor *a, const Tensor *b)`: Element-wise `a - b`.
-- `Tensor *matlib_tensor_mul_elementwise(const Tensor *a, const Tensor *b)`: Hadamard product `a * b`.
-- `Tensor *matlib_tensor_add_scalar(const Tensor *tensor, float scalar)`: Adds `scalar` to every element.
-- `Tensor *matlib_tensor_sub_scalar(const Tensor *tensor, float scalar)`: Subtracts `scalar` from every element.
-- `Tensor *matlib_tensor_scale(const Tensor *tensor, float scalar)`: Multiplies every element by `scalar`.
+- `Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b)`: Element-wise `a + b` (contiguous fast path and strided/odometer traversal for non-contiguous inputs).
+- `Tensor *matlib_tensor_sub(const Tensor *a, const Tensor *b)`: Element-wise `a - b` (contiguous fast path and strided/odometer traversal for non-contiguous inputs).
+- `Tensor *matlib_tensor_mul_elementwise(const Tensor *a, const Tensor *b)`: Hadamard product `a * b` (contiguous fast path and strided/odometer traversal for non-contiguous inputs).
+- `Tensor *matlib_tensor_add_scalar(const Tensor *tensor, float scalar)`: Adds `scalar` to every element on a contiguous copy.
+- `Tensor *matlib_tensor_sub_scalar(const Tensor *tensor, float scalar)`: Subtracts `scalar` from every element on a contiguous copy.
+- `Tensor *matlib_tensor_scale(const Tensor *tensor, float scalar)`: Multiplies every element by `scalar` on a contiguous copy.
 
 **Reductions**
 - `float matlib_tensor_sum(const Tensor *tensor)`: Sum of all elements.
@@ -156,12 +158,14 @@ size_t axes[] = {2, 0, 1};
 
 Tensor *t = matlib_tensor_rand(3, shape, 0.0f, 1.0f);
 Tensor *p = matlib_tensor_permute(t, axes);
+Tensor *c = matlib_tensor_contiguous(p); // generates a new contiguous buffer
 
 float avg = matlib_tensor_mean(p);
 
 // free tensors after use
-matlib_tensor_free(t);
+matlib_tensor_free(c);
 matlib_tensor_free(p);
+matlib_tensor_free(t);
 ```
 
 ---

@@ -17,10 +17,13 @@ Tensor *matlib_tensor_create(size_t ndim, const size_t *shape) {
 
   tensor->ndim = ndim;
 
+  tensor->buffer = (TensorBuffer *)malloc(sizeof(TensorBuffer));
   tensor->shape = (size_t *)malloc(ndim * sizeof(size_t));
   tensor->strides = (size_t *)malloc(ndim * sizeof(size_t));
 
-  if (tensor->shape == NULL || tensor->strides == NULL) {
+  if (tensor->buffer == NULL || tensor->shape == NULL ||
+      tensor->strides == NULL) {
+    free(tensor->buffer);
     free(tensor->shape);
     free(tensor->strides);
     free(tensor);
@@ -36,6 +39,7 @@ Tensor *matlib_tensor_create(size_t ndim, const size_t *shape) {
   tensor->total_size = current_size;
 
   if (current_size == 0) {
+    free(tensor->buffer);
     free(tensor->shape);
     free(tensor->strides);
     free(tensor);
@@ -56,13 +60,18 @@ Tensor *matlib_tensor_create(size_t ndim, const size_t *shape) {
   size_t rem = alloc_size % ALIGNMENT_VAL;
   alloc_size += rem == 0 ? 0 : ALIGNMENT_VAL - rem;
 
-  tensor->data = (float *)aligned_alloc(ALIGNMENT_VAL, alloc_size);
-  if (tensor->data == NULL) {
+  tensor->buffer->data = (float *)aligned_alloc(ALIGNMENT_VAL, alloc_size);
+  if (tensor->buffer->data == NULL) {
+    free(tensor->buffer);
     free(tensor->shape);
     free(tensor->strides);
     free(tensor);
     return NULL;
   }
+
+  tensor->buffer->refcount = 1;
+  tensor->data = tensor->buffer->data;
+  tensor->is_contiguous = true;
 
   return tensor;
 }
@@ -71,7 +80,12 @@ void matlib_tensor_free(Tensor *tensor) {
   if (tensor != NULL) {
     free(tensor->shape);
     free(tensor->strides);
-    free(tensor->data);
+
+    tensor->buffer->refcount -= 1;
+    if (tensor->buffer->refcount == 0) {
+      free(tensor->buffer->data);
+      free(tensor->buffer);
+    }
     free(tensor);
   }
 }
@@ -133,121 +147,345 @@ void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val) {
   tensor->data[flat_idx] = val;
 }
 
-Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
-                              const size_t *new_shape) {
-  Tensor *new = matlib_tensor_create(new_ndim, new_shape);
-  if (new == NULL || new->total_size != tensor->total_size) {
-    matlib_tensor_free(new);
-    return NULL;
-  }
-
-  memcpy(new->data, tensor->data, new->total_size * sizeof(float));
-  return new;
-}
-
-Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
-  size_t new_shape[tensor->ndim];
-  for (size_t i = 0; i < tensor->ndim; i++) {
-    new_shape[i] = tensor->shape[axes[i]];
-  }
-
-  Tensor *new = matlib_tensor_create(tensor->ndim, new_shape);
-  if (new == NULL) {
+Tensor *matlib_tensor_copy(const Tensor *tensor) {
+  // return a contiguous deep-copy of tensor
+  Tensor *t_copy = matlib_tensor_create(tensor->ndim, tensor->shape);
+  if (t_copy == NULL) {
     return NULL;
   }
 
   size_t coords[tensor->ndim];
-  for (size_t i = 0; i < new->total_size; i++) {
-    size_t temp = i;
-    for (int dim = (int)tensor->ndim - 1; dim >= 0; dim--) {
-      coords[dim] = temp % new->shape[dim];
-      temp /= new->shape[dim];
-    }
+  memset(coords, 0, sizeof(coords));
 
-    size_t orig_flat_idx = 0;
-    for (size_t dim = 0; dim < tensor->ndim; dim++) {
-      orig_flat_idx += coords[dim] * tensor->strides[axes[dim]];
-    }
+  size_t src_offset = 0;
+  for (size_t dst_i = 0; dst_i < tensor->total_size; dst_i++) {
+    t_copy->data[dst_i] = tensor->data[src_offset];
 
-    new->data[i] = tensor->data[orig_flat_idx];
+    for (int d = (int)tensor->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      src_offset += tensor->strides[d];
+
+      if (coords[d] < tensor->shape[d]) {
+        break;
+      }
+
+      src_offset -= coords[d] * tensor->strides[d];
+      coords[d] = 0;
+    }
+  }
+
+  return t_copy;
+}
+
+Tensor *matlib_tensor_contiguous(const Tensor *tensor) {
+  // if not contiguous, make contiguous deep-copy
+  if (!tensor->is_contiguous) {
+    return matlib_tensor_copy(tensor);
+  }
+
+  // contiguous, create new view
+  Tensor *new = (Tensor *)malloc(sizeof(Tensor));
+  if (new == NULL) {
+    return NULL;
+  }
+
+  new->ndim = tensor->ndim;
+  new->total_size = tensor->total_size;
+
+  new->shape = (size_t *)malloc(new->ndim * sizeof(size_t));
+  new->strides = (size_t *)malloc(new->ndim * sizeof(size_t));
+  if (new->shape == NULL || new->strides == NULL) {
+    free(new->shape);
+    free(new->strides);
+    free(new);
+    return NULL;
+  }
+
+  new->buffer = tensor->buffer;
+  new->buffer->refcount++;
+  new->data = new->buffer->data;
+
+  memcpy(new->shape, tensor->shape, new->ndim * sizeof(size_t));
+  memcpy(new->strides, tensor->strides, new->ndim * sizeof(size_t));
+
+  new->is_contiguous = true;
+  return new;
+}
+
+Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
+                              const size_t *new_shape) {
+  if (new_ndim == 0) {
+    return NULL;
+  }
+
+  size_t *shape = malloc(new_ndim * sizeof(size_t));
+  size_t *strides = malloc(new_ndim * sizeof(size_t));
+  if (shape == NULL || strides == NULL) {
+    free(shape);
+    free(strides);
+    return NULL;
+  }
+
+  strides[new_ndim - 1] = 1;
+  for (int i = (int)new_ndim - 2; i >= 0; i--) {
+    strides[i] = strides[i + 1] * new_shape[i + 1];
+  }
+
+  size_t total_size = new_shape[0] * strides[0];
+  if (total_size != tensor->total_size) {
+    free(shape);
+    free(strides);
+    return NULL;
+  }
+
+  Tensor *new = matlib_tensor_contiguous(tensor);
+  if (new == NULL) {
+    free(shape);
+    free(strides);
+    return NULL;
+  }
+
+  free(new->shape);
+  free(new->strides);
+
+  new->ndim = new_ndim;
+  new->total_size = total_size;
+  new->strides = strides;
+  new->shape = shape;
+
+  memcpy(new->shape, new_shape, new_ndim * sizeof(size_t));
+
+  return new;
+}
+
+Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
+  Tensor *new = (Tensor *)malloc(sizeof(Tensor));
+  if (new == NULL) {
+    return NULL;
+  }
+
+  new->ndim = tensor->ndim;
+  new->total_size = tensor->total_size;
+
+  new->shape = (size_t *)malloc(new->ndim * sizeof(size_t));
+  new->strides = (size_t *)malloc(new->ndim * sizeof(size_t));
+  if (new->shape == NULL || new->strides == NULL) {
+    free(new->shape);
+    free(new->strides);
+    free(new);
+    return NULL;
+  }
+
+  new->buffer = tensor->buffer;
+  new->buffer->refcount++;
+  new->data = new->buffer->data;
+
+  for (size_t i = 0; i < tensor->ndim; i++) {
+    new->shape[i] = tensor->shape[axes[i]];
+    new->strides[i] = tensor->strides[axes[i]];
+  }
+
+  new->is_contiguous = true;
+  for (size_t i = 1; i < tensor->ndim; i++) {
+    if (new->strides[i - 1] < new->strides[i]) {
+      new->is_contiguous = false;
+      break;
+    }
   }
 
   return new;
 }
 
 Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b) {
-  Tensor *c = matlib_tensor_create(a->ndim, a->shape);
+  const size_t ndim = a->ndim;
+  const size_t *const shape = a->shape;
+
+  Tensor *c = matlib_tensor_create(ndim, shape);
   if (c == NULL) {
     return NULL;
   }
 
-  for (size_t i = 0; i < c->total_size; i++) {
-    c->data[i] = a->data[i] + b->data[i];
+  const size_t total_size = c->total_size;
+  const float *const a_data = a->data;
+  const float *const b_data = b->data;
+  float *restrict c_data = c->data;
+
+  // contiguous case
+  if (a->is_contiguous && b->is_contiguous) {
+    for (size_t i = 0; i < total_size; i++) {
+      c_data[i] = a_data[i] + b_data[i];
+    }
+    return c;
+  }
+
+  const size_t *const a_strides = a->strides;
+  const size_t *const b_strides = b->strides;
+
+  size_t coords[c->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t a_offset = 0;
+  size_t b_offset = 0;
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    c_data[dst_i] = a_data[a_offset] + b_data[b_offset];
+
+    // resolve offsets
+    for (int d = (int)c->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      a_offset += a_strides[d];
+      b_offset += b_strides[d];
+
+      if (coords[d] < shape[d]) {
+        break;
+      }
+
+      a_offset -= coords[d] * a_strides[d];
+      b_offset -= coords[d] * b_strides[d];
+      coords[d] = 0;
+    }
   }
 
   return c;
 }
 
 Tensor *matlib_tensor_sub(const Tensor *a, const Tensor *b) {
-  Tensor *c = matlib_tensor_create(a->ndim, a->shape);
+  const size_t ndim = a->ndim;
+  const size_t *const shape = a->shape;
+
+  Tensor *c = matlib_tensor_create(ndim, shape);
   if (c == NULL) {
     return NULL;
   }
 
-  for (size_t i = 0; i < c->total_size; i++) {
-    c->data[i] = a->data[i] - b->data[i];
+  const size_t total_size = c->total_size;
+  const float *const a_data = a->data;
+  const float *const b_data = b->data;
+  float *restrict c_data = c->data;
+
+  // contiguous case
+  if (a->is_contiguous && b->is_contiguous) {
+    for (size_t i = 0; i < total_size; i++) {
+      c_data[i] = a_data[i] - b_data[i];
+    }
+    return c;
+  }
+
+  const size_t *const a_strides = a->strides;
+  const size_t *const b_strides = b->strides;
+
+  size_t coords[c->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t a_offset = 0;
+  size_t b_offset = 0;
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    c_data[dst_i] = a_data[a_offset] - b_data[b_offset];
+
+    // resolve offsets
+    for (int d = (int)c->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      a_offset += a_strides[d];
+      b_offset += b_strides[d];
+
+      if (coords[d] < shape[d]) {
+        break;
+      }
+
+      a_offset -= coords[d] * a_strides[d];
+      b_offset -= coords[d] * b_strides[d];
+      coords[d] = 0;
+    }
   }
 
   return c;
 }
 
 Tensor *matlib_tensor_mul_elementwise(const Tensor *a, const Tensor *b) {
-  Tensor *c = matlib_tensor_create(a->ndim, a->shape);
+  const size_t ndim = a->ndim;
+  const size_t *const shape = a->shape;
+
+  Tensor *c = matlib_tensor_create(ndim, shape);
   if (c == NULL) {
     return NULL;
   }
 
-  for (size_t i = 0; i < c->total_size; i++) {
-    c->data[i] = a->data[i] * b->data[i];
+  const size_t total_size = c->total_size;
+  const float *const a_data = a->data;
+  const float *const b_data = b->data;
+  float *restrict c_data = c->data;
+
+  // contiguous case
+  if (a->is_contiguous && b->is_contiguous) {
+    for (size_t i = 0; i < total_size; i++) {
+      c_data[i] = a_data[i] * b_data[i];
+    }
+    return c;
+  }
+
+  const size_t *const a_strides = a->strides;
+  const size_t *const b_strides = b->strides;
+
+  size_t coords[c->ndim];
+  memset(coords, 0, sizeof(coords));
+
+  size_t a_offset = 0;
+  size_t b_offset = 0;
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    c_data[dst_i] = a_data[a_offset] * b_data[b_offset];
+
+    // resolve offsets
+    for (int d = (int)c->ndim - 1; d >= 0; d--) {
+      coords[d]++;
+      a_offset += a_strides[d];
+      b_offset += b_strides[d];
+
+      if (coords[d] < shape[d]) {
+        break;
+      }
+
+      a_offset -= coords[d] * a_strides[d];
+      b_offset -= coords[d] * b_strides[d];
+      coords[d] = 0;
+    }
   }
 
   return c;
 }
 
 Tensor *matlib_tensor_add_scalar(const Tensor *tensor, float scalar) {
-  Tensor *res = matlib_tensor_create(tensor->ndim, tensor->shape);
+  Tensor *res = matlib_tensor_copy(tensor);
   if (res == NULL) {
     return NULL;
   }
 
   for (size_t i = 0; i < res->total_size; i++) {
-    res->data[i] = tensor->data[i] + scalar;
+    res->data[i] += scalar;
   }
 
   return res;
 }
 
 Tensor *matlib_tensor_sub_scalar(const Tensor *tensor, float scalar) {
-  Tensor *res = matlib_tensor_create(tensor->ndim, tensor->shape);
+  Tensor *res = matlib_tensor_copy(tensor);
   if (res == NULL) {
     return NULL;
   }
 
   for (size_t i = 0; i < res->total_size; i++) {
-    res->data[i] = tensor->data[i] - scalar;
+    res->data[i] -= scalar;
   }
 
   return res;
 }
 
 Tensor *matlib_tensor_scale(const Tensor *tensor, float scalar) {
-  Tensor *res = matlib_tensor_create(tensor->ndim, tensor->shape);
+  Tensor *res = matlib_tensor_copy(tensor);
   if (res == NULL) {
     return NULL;
   }
 
   for (size_t i = 0; i < res->total_size; i++) {
-    res->data[i] = tensor->data[i] * scalar;
+    res->data[i] *= scalar;
   }
 
   return res;
