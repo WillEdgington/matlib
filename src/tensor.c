@@ -149,27 +149,40 @@ void matlib_tensor_set(Tensor *tensor, const size_t *coords, float val) {
 
 Tensor *matlib_tensor_copy(const Tensor *tensor) {
   // return a contiguous deep-copy of tensor
-  Tensor *t_copy = matlib_tensor_create(tensor->ndim, tensor->shape);
+  const size_t ndim = tensor->ndim;
+  const size_t *const shape = tensor->shape;
+
+  Tensor *t_copy = matlib_tensor_create(ndim, shape);
   if (t_copy == NULL) {
     return NULL;
   }
 
-  size_t coords[tensor->ndim];
+  const size_t total_size = t_copy->total_size;
+  const float *const orig_data = tensor->data;
+  float *restrict copy_data = t_copy->data;
+
+  if (tensor->is_contiguous) {
+    memcpy(copy_data, orig_data, total_size * sizeof(float));
+    return t_copy;
+  }
+
+  const size_t *const strides = tensor->strides;
+  size_t coords[ndim];
   memset(coords, 0, sizeof(coords));
 
   size_t src_offset = 0;
-  for (size_t dst_i = 0; dst_i < tensor->total_size; dst_i++) {
-    t_copy->data[dst_i] = tensor->data[src_offset];
+  for (size_t dst_i = 0; dst_i < total_size; dst_i++) {
+    copy_data[dst_i] = orig_data[src_offset];
 
-    for (int d = (int)tensor->ndim - 1; d >= 0; d--) {
+    for (int d = (int)ndim - 1; d >= 0; d--) {
       coords[d]++;
-      src_offset += tensor->strides[d];
+      src_offset += strides[d];
 
-      if (coords[d] < tensor->shape[d]) {
+      if (coords[d] < shape[d]) {
         break;
       }
 
-      src_offset -= coords[d] * tensor->strides[d];
+      src_offset -= coords[d] * strides[d];
       coords[d] = 0;
     }
   }
