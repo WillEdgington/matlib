@@ -464,13 +464,15 @@ CTEST(SUITE_NAME, test_tensor_permute_valid_3d) {
          "Permuted tensor is_contiguous member should be false");
   ASSERT(t->buffer == permuted->buffer,
          "Permuted tensor should share buffer with origin");
+  ASSERT_INT_EQ(permuted->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
 
   // shape permutation = {4, 2, 3}
   ASSERT_INT_EQ(permuted->shape[0], 4, "");
   ASSERT_INT_EQ(permuted->shape[1], 2, "");
   ASSERT_INT_EQ(permuted->shape[2], 3, "");
 
-  // stride permutation = {1, 12, 4}
+  // strides permutation = {1, 12, 4}
   ASSERT_INT_EQ(permuted->strides[0], 1, "");
   ASSERT_INT_EQ(permuted->strides[1], 12, "");
   ASSERT_INT_EQ(permuted->strides[2], 4, "");
@@ -508,6 +510,72 @@ CTEST(SUITE_NAME, test_tensor_premute_reversion) {
 
   matlib_tensor_free(t);
   matlib_tensor_free(perm);
+  matlib_tensor_free(reversion);
+}
+
+CTEST(SUITE_NAME, test_tensor_transpose_valid_4d) {
+  size_t shape[] = {2, 4, 3, 2};
+  Tensor *t = matlib_tensor_zeros(4, shape);
+
+  size_t coords_orig[] = {1, 3, 0, 1};
+  matlib_tensor_set(t, coords_orig, 83.0f);
+
+  Tensor *transposed = matlib_tensor_transpose(t, 0, 2);
+
+  ASSERT_PTR_NOT_NULL(
+      transposed,
+      "matlib_tensor_transpose() should return a valid tensor pointer");
+  ASSERT_INT_EQ(transposed->ndim, 4,
+                "Transposed ndim should match original ndim");
+  ASSERT(!transposed->is_contiguous,
+         "Transposed tensor is_contiguous member should be false");
+  ASSERT(t->buffer == transposed->buffer,
+         "Transposed tensor should share buffer with origin");
+  ASSERT_INT_EQ(transposed->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
+
+  // transposed shape = {3, 4, 2, 2}
+  ASSERT_INT_EQ(transposed->shape[0], 3, "");
+  ASSERT_INT_EQ(transposed->shape[1], 4, "");
+  ASSERT_INT_EQ(transposed->shape[2], 2, "");
+  ASSERT_INT_EQ(transposed->shape[3], 2, "");
+
+  // transposed strides = {2, 6, 24, 1}
+  ASSERT_INT_EQ(transposed->strides[0], 2, "");
+  ASSERT_INT_EQ(transposed->strides[1], 6, "");
+  ASSERT_INT_EQ(transposed->strides[2], 24, "");
+  ASSERT_INT_EQ(transposed->strides[3], 1, "");
+
+  size_t t_coords[] = {0, 3, 1, 1};
+  ASSERT_DOUBLE_EQ(
+      matlib_tensor_get(transposed, t_coords), 83.0f, EPSILON_VAL,
+      "Transposed tensor should access correct data via remapped coordinates");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(transposed);
+}
+
+CTEST(SUITE_NAME, test_tensor_transpose_reversion) {
+  const size_t shape[] = {4, 3, 6};
+
+  Tensor *t = matlib_tensor_create(3, shape);
+  Tensor *transposed = matlib_tensor_transpose(t, 1, 2);
+  Tensor *reversion = matlib_tensor_transpose(transposed, 1, 2);
+
+  ASSERT(reversion->is_contiguous,
+         "Reverting a transposed tensor through "
+         "transposition should make contiguous tensor");
+
+  ASSERT_INT_EQ(reversion->shape[0], 4, "");
+  ASSERT_INT_EQ(reversion->shape[1], 3, "");
+  ASSERT_INT_EQ(reversion->shape[2], 6, "");
+
+  ASSERT_INT_EQ(reversion->strides[0], 18, "");
+  ASSERT_INT_EQ(reversion->strides[1], 6, "");
+  ASSERT_INT_EQ(reversion->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(transposed);
   matlib_tensor_free(reversion);
 }
 
