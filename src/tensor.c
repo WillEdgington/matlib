@@ -309,6 +309,51 @@ Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
   return new;
 }
 
+Tensor *matlib_tensor_transpose(const Tensor *tensor, size_t dim0,
+                                size_t dim1) {
+  Tensor *new = (Tensor *)malloc(sizeof(Tensor));
+  if (new == NULL) {
+    return NULL;
+  }
+
+  new->ndim = tensor->ndim;
+  new->total_size = tensor->total_size;
+
+  new->shape = (size_t *)malloc(new->ndim * sizeof(size_t));
+  new->strides = (size_t *)malloc(new->ndim * sizeof(size_t));
+
+  if (new->shape == NULL || new->strides == NULL) {
+    free(new->shape);
+    free(new->strides);
+    free(new);
+    return NULL;
+  }
+
+  new->buffer = tensor->buffer;
+  new->buffer->refcount++;
+  new->data = new->buffer->data;
+
+  memcpy(new->shape, tensor->shape, new->ndim * sizeof(size_t));
+  const size_t tmp_shape = new->shape[dim0];
+  new->shape[dim0] = new->shape[dim1];
+  new->shape[dim1] = tmp_shape;
+
+  memcpy(new->strides, tensor->strides, new->ndim * sizeof(size_t));
+  const size_t tmp_stride = new->strides[dim0];
+  new->strides[dim0] = new->strides[dim1];
+  new->strides[dim1] = tmp_stride;
+
+  new->is_contiguous = true;
+  for (size_t i = 1; i < new->ndim; i++) {
+    if (new->strides[i - 1] < new->strides[i]) {
+      new->is_contiguous = false;
+      break;
+    }
+  }
+
+  return new;
+}
+
 Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b) {
   const size_t ndim = a->ndim;
   const size_t *const shape = a->shape;
