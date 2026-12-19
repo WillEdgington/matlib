@@ -39,6 +39,8 @@ Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
 Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes);
 Tensor *matlib_tensor_transpose(const Tensor *tensor, size_t dim0, size_t dim1);
 
+Tensor *matlib_tensor_squeeze(const Tensor *tensor, size_t dim);
+
 Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b);
 Tensor *matlib_tensor_sub(const Tensor *a, const Tensor *b);
 Tensor *matlib_tensor_mul_elementwise(const Tensor *a, const Tensor *b);
