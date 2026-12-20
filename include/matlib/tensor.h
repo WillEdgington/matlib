@@ -41,6 +41,7 @@ Tensor *matlib_tensor_transpose(const Tensor *tensor, size_t dim0, size_t dim1);
 
 Tensor *matlib_tensor_squeeze(const Tensor *tensor, size_t dim);
 Tensor *matlib_tensor_squeeze_all(const Tensor *tensor);
+Tensor *matlib_tensor_unsqueeze(const Tensor *tensor, size_t dim);
 
 Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b);
 Tensor *matlib_tensor_sub(const Tensor *a, const Tensor *b);
