@@ -397,6 +397,56 @@ Tensor *matlib_tensor_squeeze(const Tensor *tensor, size_t dim) {
   return new;
 }
 
+Tensor *matlib_tensor_squeeze_all(const Tensor *tensor) {
+  Tensor *new = (Tensor *)malloc(sizeof(Tensor));
+  if (new == NULL) {
+    return NULL;
+  }
+
+  const size_t src_ndim = tensor->ndim;
+  size_t ndim = src_ndim;
+  for (size_t i = 0; i < src_ndim; i++) {
+    if (tensor->shape[i] == 1) {
+      ndim--;
+    }
+  }
+
+  new->ndim = ndim;
+  new->total_size = tensor->total_size;
+
+  new->shape = (size_t *)malloc(ndim * sizeof(size_t));
+  new->strides = (size_t *)malloc(ndim * sizeof(size_t));
+
+  if (new->shape == NULL || new->strides == NULL) {
+    free(new->shape);
+    free(new->strides);
+    free(new);
+    return NULL;
+  }
+
+  new->is_contiguous = tensor->is_contiguous;
+  new->buffer = tensor->buffer;
+  new->buffer->refcount++;
+  new->data = new->buffer->data;
+
+  if (ndim < src_ndim) {
+    size_t dst_i = 0;
+    for (size_t i = 0; i < src_ndim; i++) {
+      if (tensor->shape[i] == 1) {
+        continue;
+      }
+      new->shape[dst_i] = tensor->shape[i];
+      new->strides[dst_i] = tensor->strides[i];
+      dst_i++;
+    }
+  } else {
+    memcpy(new->shape, tensor->shape, ndim * sizeof(size_t));
+    memcpy(new->strides, tensor->strides, ndim * sizeof(size_t));
+  }
+
+  return new;
+}
+
 Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b) {
   const size_t ndim = a->ndim;
   const size_t *const shape = a->shape;
