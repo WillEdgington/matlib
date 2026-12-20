@@ -725,9 +725,9 @@ CTEST(SUITE_NAME, test_tensor_squeeze_all_no_ones) {
 
   Tensor *squeezed = matlib_tensor_squeeze_all(t);
 
-  ASSERT_INT_EQ(
-      squeezed->ndim, 3,
-      "Unsqueezed tensors ndim (number of dimensions) should remain the same");
+  ASSERT_INT_EQ(squeezed->ndim, 3,
+                "Unsuccessful squeezed attempt tensor should have same ndim as "
+                "input tensor");
 
   ASSERT_INT_EQ(squeezed->shape[0], 2, "");
   ASSERT_INT_EQ(squeezed->shape[1], 9, "");
@@ -763,6 +763,65 @@ CTEST(SUITE_NAME, test_tensor_squeeze_all_non_contiguous) {
   matlib_tensor_free(t);
   matlib_tensor_free(non_cont);
   matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_unsqueeze_valid) {
+  size_t shape[] = {4, 3};
+  Tensor *t = matlib_tensor_create(2, shape);
+
+  Tensor *unsqueezed = matlib_tensor_unsqueeze(t, 1);
+
+  ASSERT_PTR_NOT_NULL(
+      unsqueezed,
+      "matlib_tensor_unsqueeze() should return non-NULL Tensor pointer");
+  ASSERT(t->buffer == unsqueezed->buffer,
+         "Unsqueezed tensor TensorBuffer should match the input "
+         "tensor");
+  ASSERT_INT_EQ(unsqueezed->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
+  ASSERT_INT_EQ(
+      unsqueezed->ndim, 3,
+      "Unsqueezed tensors ndim (number of dimensions) should increment by 1");
+
+  ASSERT_INT_EQ(unsqueezed->shape[0], 4, "");
+  ASSERT_INT_EQ(unsqueezed->shape[1], 1, "");
+  ASSERT_INT_EQ(unsqueezed->shape[2], 3, "");
+
+  ASSERT_INT_EQ(unsqueezed->strides[0], 3, "");
+  ASSERT_INT_EQ(unsqueezed->strides[1], 1, "");
+  ASSERT_INT_EQ(unsqueezed->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(unsqueezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_unsqueeze_non_contiguous) {
+  size_t shape[] = {2, 3, 4};
+  Tensor *t = matlib_tensor_create(3, shape);
+  Tensor *non_cont = matlib_tensor_transpose(t, 1, 2);
+
+  Tensor *unsqueezed = matlib_tensor_unsqueeze(non_cont, 2);
+
+  ASSERT_INT_EQ(
+      unsqueezed->ndim, 4,
+      "Unsqueezed non-contiguous tensor ndim value should increment by 1");
+  ASSERT(!unsqueezed->is_contiguous,
+         "Unsqueezed tensor should be non-contiguous for non-contiguous input "
+         "tensor");
+
+  ASSERT_INT_EQ(unsqueezed->shape[0], 2, "");
+  ASSERT_INT_EQ(unsqueezed->shape[1], 4, "");
+  ASSERT_INT_EQ(unsqueezed->shape[2], 1, "");
+  ASSERT_INT_EQ(unsqueezed->shape[3], 3, "");
+
+  ASSERT_INT_EQ(unsqueezed->strides[0], 12, "");
+  ASSERT_INT_EQ(unsqueezed->strides[1], 1, "");
+  ASSERT_INT_EQ(unsqueezed->strides[2], 4, "");
+  ASSERT_INT_EQ(unsqueezed->strides[3], 4, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(non_cont);
+  matlib_tensor_free(unsqueezed);
 }
 
 CTEST(SUITE_NAME, test_tensor_add_2d) {
