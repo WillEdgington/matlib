@@ -133,6 +133,10 @@ Stores $N$-dimensional single-precision floats backed by a reference-counted, 32
 - `Tensor *matlib_tensor_contiguous(const Tensor *tensor)`: Returns a retained zero-copy view (`refcount++`) if already contiguous, or a fresh contiguous copy otherwise.
 - `Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim, const size_t *new_shape)`: Returns a reshaped tensor (`NULL` on `total_size` mismatch), materializing contiguity first if needed.
 - `Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes)`: Returns a zero-copy view with dimensions and strides reordered per `axes`.
+- `Tensor *matlib_tensor_transpose(const Tensor *tensor, size_t dim0, size_t dim1)`: Returns a zero-copy view with dimension `dim0` and `dim1` switched.
+- `Tensor *matlib_tensor_squeeze(const Tensor *tensor, size_t dim)`: Returns a zero-copy view with dimension `dim` removed if `dim` is size-1 shape.
+- `Tensor *matlib_tensor_squeeze_all(const Tensor *tensor)`: Returns a zero-copy view with all dimensions of size-1 shape removed.
+- `Tensor *matlib_tensor_unsqueeze(const Tensor *tensor, size_t dim)`: Returns a zero-copy view with a size-1 shape dimension inserted at `dim`.
 
 **Arithmetic**
 - `Tensor *matlib_tensor_add(const Tensor *a, const Tensor *b)`: Element-wise `a + b` (contiguous fast path and strided/odometer traversal for non-contiguous inputs).

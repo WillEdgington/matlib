@@ -464,13 +464,15 @@ CTEST(SUITE_NAME, test_tensor_permute_valid_3d) {
          "Permuted tensor is_contiguous member should be false");
   ASSERT(t->buffer == permuted->buffer,
          "Permuted tensor should share buffer with origin");
+  ASSERT_INT_EQ(permuted->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
 
   // shape permutation = {4, 2, 3}
   ASSERT_INT_EQ(permuted->shape[0], 4, "");
   ASSERT_INT_EQ(permuted->shape[1], 2, "");
   ASSERT_INT_EQ(permuted->shape[2], 3, "");
 
-  // stride permutation = {1, 12, 4}
+  // strides permutation = {1, 12, 4}
   ASSERT_INT_EQ(permuted->strides[0], 1, "");
   ASSERT_INT_EQ(permuted->strides[1], 12, "");
   ASSERT_INT_EQ(permuted->strides[2], 4, "");
@@ -484,7 +486,7 @@ CTEST(SUITE_NAME, test_tensor_permute_valid_3d) {
   matlib_tensor_free(permuted);
 }
 
-CTEST(SUITE_NAME, test_tensor_premute_reversion) {
+CTEST(SUITE_NAME, test_tensor_permute_reversion) {
   const size_t shape[] = {2, 6, 5, 3};
   const size_t axes[] = {1, 3, 0, 2};
   const size_t axes_revert[] = {2, 0, 3, 1};
@@ -508,6 +510,72 @@ CTEST(SUITE_NAME, test_tensor_premute_reversion) {
 
   matlib_tensor_free(t);
   matlib_tensor_free(perm);
+  matlib_tensor_free(reversion);
+}
+
+CTEST(SUITE_NAME, test_tensor_transpose_valid_4d) {
+  size_t shape[] = {2, 4, 3, 2};
+  Tensor *t = matlib_tensor_zeros(4, shape);
+
+  size_t coords_orig[] = {1, 3, 0, 1};
+  matlib_tensor_set(t, coords_orig, 83.0f);
+
+  Tensor *transposed = matlib_tensor_transpose(t, 0, 2);
+
+  ASSERT_PTR_NOT_NULL(
+      transposed,
+      "matlib_tensor_transpose() should return a valid tensor pointer");
+  ASSERT_INT_EQ(transposed->ndim, 4,
+                "Transposed ndim should match original ndim");
+  ASSERT(!transposed->is_contiguous,
+         "Transposed tensor is_contiguous member should be false");
+  ASSERT(t->buffer == transposed->buffer,
+         "Transposed tensor should share buffer with origin");
+  ASSERT_INT_EQ(transposed->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
+
+  // transposed shape = {3, 4, 2, 2}
+  ASSERT_INT_EQ(transposed->shape[0], 3, "");
+  ASSERT_INT_EQ(transposed->shape[1], 4, "");
+  ASSERT_INT_EQ(transposed->shape[2], 2, "");
+  ASSERT_INT_EQ(transposed->shape[3], 2, "");
+
+  // transposed strides = {2, 6, 24, 1}
+  ASSERT_INT_EQ(transposed->strides[0], 2, "");
+  ASSERT_INT_EQ(transposed->strides[1], 6, "");
+  ASSERT_INT_EQ(transposed->strides[2], 24, "");
+  ASSERT_INT_EQ(transposed->strides[3], 1, "");
+
+  size_t t_coords[] = {0, 3, 1, 1};
+  ASSERT_DOUBLE_EQ(
+      matlib_tensor_get(transposed, t_coords), 83.0f, EPSILON_VAL,
+      "Transposed tensor should access correct data via remapped coordinates");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(transposed);
+}
+
+CTEST(SUITE_NAME, test_tensor_transpose_reversion) {
+  const size_t shape[] = {4, 3, 6};
+
+  Tensor *t = matlib_tensor_create(3, shape);
+  Tensor *transposed = matlib_tensor_transpose(t, 1, 2);
+  Tensor *reversion = matlib_tensor_transpose(transposed, 1, 2);
+
+  ASSERT(reversion->is_contiguous,
+         "Reverting a transposed tensor through "
+         "transposition should make contiguous tensor");
+
+  ASSERT_INT_EQ(reversion->shape[0], 4, "");
+  ASSERT_INT_EQ(reversion->shape[1], 3, "");
+  ASSERT_INT_EQ(reversion->shape[2], 6, "");
+
+  ASSERT_INT_EQ(reversion->strides[0], 18, "");
+  ASSERT_INT_EQ(reversion->strides[1], 6, "");
+  ASSERT_INT_EQ(reversion->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(transposed);
   matlib_tensor_free(reversion);
 }
 
@@ -540,6 +608,220 @@ CTEST(SUITE_NAME, test_tensor_permuted_reshape) {
   matlib_tensor_free(t);
   matlib_tensor_free(perm);
   matlib_tensor_free(reshaped);
+}
+
+CTEST(SUITE_NAME, test_tensor_squeeze_valid) {
+  size_t shape[] = {2, 1, 3, 4};
+  Tensor *t = matlib_tensor_create(4, shape);
+
+  Tensor *squeezed = matlib_tensor_squeeze(t, 1);
+
+  ASSERT_PTR_NOT_NULL(
+      squeezed,
+      "matlib_tensor_squeeze() should return non-NULL Tensor pointer");
+  ASSERT(t->buffer == squeezed->buffer,
+         "Squeezed tensor TensorBuffer should match the input tensor");
+  ASSERT_INT_EQ(squeezed->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
+  ASSERT_INT_EQ(
+      squeezed->ndim, 3,
+      "Squeezed tensors ndim (number of dimensions) should decrement by 1");
+
+  ASSERT_INT_EQ(squeezed->shape[0], 2, "");
+  ASSERT_INT_EQ(squeezed->shape[1], 3, "");
+  ASSERT_INT_EQ(squeezed->shape[2], 4, "");
+
+  ASSERT_INT_EQ(squeezed->strides[0], 12, "");
+  ASSERT_INT_EQ(squeezed->strides[1], 4, "");
+  ASSERT_INT_EQ(squeezed->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_squeeze_invalid) {
+  size_t shape[] = {1, 5, 2};
+  Tensor *t = matlib_tensor_create(3, shape);
+
+  Tensor *squeezed = matlib_tensor_squeeze(t, 2);
+
+  ASSERT_PTR_NOT_NULL(squeezed, "Invalid matlib_tensor_squeeze() call should "
+                                "still return non-NULL Tensor pointer");
+  ASSERT_INT_EQ(squeezed->ndim, 3,
+                "Unsuccessful squeezed attempt tensor should have same ndim as "
+                "input tensor");
+
+  ASSERT_INT_EQ(squeezed->shape[0], 1, "");
+  ASSERT_INT_EQ(squeezed->shape[1], 5, "");
+  ASSERT_INT_EQ(squeezed->shape[2], 2, "");
+
+  ASSERT_INT_EQ(squeezed->strides[0], 10, "");
+  ASSERT_INT_EQ(squeezed->strides[1], 2, "");
+  ASSERT_INT_EQ(squeezed->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_squeeze_non_contiguous) {
+  size_t shape[] = {2, 3, 1};
+  Tensor *t = matlib_tensor_create(3, shape);
+  Tensor *non_cont = matlib_tensor_transpose(t, 0, 1);
+
+  Tensor *squeezed = matlib_tensor_squeeze(non_cont, 2);
+
+  ASSERT_INT_EQ(
+      squeezed->ndim, 2,
+      "Squeezed non-contiguous tensor ndim value should decrement by 1");
+  ASSERT(!squeezed->is_contiguous, "Squeezed tensor should be non-contiguous "
+                                   "for non-contiguous input tensor");
+
+  ASSERT_INT_EQ(squeezed->shape[0], 3, "");
+  ASSERT_INT_EQ(squeezed->shape[1], 2, "");
+
+  ASSERT_INT_EQ(squeezed->strides[0], 1, "");
+  ASSERT_INT_EQ(squeezed->strides[1], 3, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(non_cont);
+  matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_squeeze_all_valid) {
+  size_t shape[] = {3, 1, 1, 5, 4, 7, 1};
+  Tensor *t = matlib_tensor_create(7, shape);
+
+  Tensor *squeezed = matlib_tensor_squeeze_all(t);
+
+  ASSERT_PTR_NOT_NULL(
+      squeezed,
+      "matlib_tensor_squeeze_all() should return non-NULL Tensor pointer");
+  ASSERT(t->buffer == squeezed->buffer,
+         "Squeezed (squeeze all) tensor TensorBuffer should match the input "
+         "tensor");
+  ASSERT_INT_EQ(squeezed->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
+  ASSERT_INT_EQ(squeezed->ndim, 4,
+                "Squeezed tensors ndim (number of dimensions) should decrement "
+                "by number of dims squeezed");
+
+  ASSERT_INT_EQ(squeezed->shape[0], 3, "");
+  ASSERT_INT_EQ(squeezed->shape[1], 5, "");
+  ASSERT_INT_EQ(squeezed->shape[2], 4, "");
+  ASSERT_INT_EQ(squeezed->shape[3], 7, "");
+
+  ASSERT_INT_EQ(squeezed->strides[0], 140, "");
+  ASSERT_INT_EQ(squeezed->strides[1], 28, "");
+  ASSERT_INT_EQ(squeezed->strides[2], 7, "");
+  ASSERT_INT_EQ(squeezed->strides[3], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_squeeze_all_no_ones) {
+  size_t shape[] = {2, 9, 4};
+  Tensor *t = matlib_tensor_create(3, shape);
+
+  Tensor *squeezed = matlib_tensor_squeeze_all(t);
+
+  ASSERT_INT_EQ(squeezed->ndim, 3,
+                "Unsuccessful squeezed attempt tensor should have same ndim as "
+                "input tensor");
+
+  ASSERT_INT_EQ(squeezed->shape[0], 2, "");
+  ASSERT_INT_EQ(squeezed->shape[1], 9, "");
+  ASSERT_INT_EQ(squeezed->shape[2], 4, "");
+
+  ASSERT_INT_EQ(squeezed->strides[0], 36, "");
+  ASSERT_INT_EQ(squeezed->strides[1], 4, "");
+  ASSERT_INT_EQ(squeezed->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_squeeze_all_non_contiguous) {
+  size_t shape[] = {2, 1, 3, 1};
+  Tensor *t = matlib_tensor_create(4, shape);
+  Tensor *non_cont = matlib_tensor_transpose(t, 0, 2);
+
+  Tensor *squeezed = matlib_tensor_squeeze_all(non_cont);
+
+  ASSERT_INT_EQ(squeezed->ndim, 2,
+                "Squeezed non-contiguous tensor ndim value should decrement by "
+                "number of squeezed dims");
+  ASSERT(!squeezed->is_contiguous, "Squeezed tensor should be non-contiguous "
+                                   "for non-contiguous input tensor");
+
+  ASSERT_INT_EQ(squeezed->shape[0], 3, "");
+  ASSERT_INT_EQ(squeezed->shape[1], 2, "");
+
+  ASSERT_INT_EQ(squeezed->strides[0], 1, "");
+  ASSERT_INT_EQ(squeezed->strides[1], 3, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(non_cont);
+  matlib_tensor_free(squeezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_unsqueeze_valid) {
+  size_t shape[] = {4, 3};
+  Tensor *t = matlib_tensor_create(2, shape);
+
+  Tensor *unsqueezed = matlib_tensor_unsqueeze(t, 1);
+
+  ASSERT_PTR_NOT_NULL(
+      unsqueezed,
+      "matlib_tensor_unsqueeze() should return non-NULL Tensor pointer");
+  ASSERT(t->buffer == unsqueezed->buffer,
+         "Unsqueezed tensor TensorBuffer should match the input "
+         "tensor");
+  ASSERT_INT_EQ(unsqueezed->buffer->refcount, 2,
+                "Shared TensorBuffer refcount should be incremented");
+  ASSERT_INT_EQ(
+      unsqueezed->ndim, 3,
+      "Unsqueezed tensors ndim (number of dimensions) should increment by 1");
+
+  ASSERT_INT_EQ(unsqueezed->shape[0], 4, "");
+  ASSERT_INT_EQ(unsqueezed->shape[1], 1, "");
+  ASSERT_INT_EQ(unsqueezed->shape[2], 3, "");
+
+  ASSERT_INT_EQ(unsqueezed->strides[0], 3, "");
+  ASSERT_INT_EQ(unsqueezed->strides[1], 1, "");
+  ASSERT_INT_EQ(unsqueezed->strides[2], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(unsqueezed);
+}
+
+CTEST(SUITE_NAME, test_tensor_unsqueeze_non_contiguous) {
+  size_t shape[] = {2, 3, 4};
+  Tensor *t = matlib_tensor_create(3, shape);
+  Tensor *non_cont = matlib_tensor_transpose(t, 1, 2);
+
+  Tensor *unsqueezed = matlib_tensor_unsqueeze(non_cont, 2);
+
+  ASSERT_INT_EQ(
+      unsqueezed->ndim, 4,
+      "Unsqueezed non-contiguous tensor ndim value should increment by 1");
+  ASSERT(!unsqueezed->is_contiguous,
+         "Unsqueezed tensor should be non-contiguous for non-contiguous input "
+         "tensor");
+
+  ASSERT_INT_EQ(unsqueezed->shape[0], 2, "");
+  ASSERT_INT_EQ(unsqueezed->shape[1], 4, "");
+  ASSERT_INT_EQ(unsqueezed->shape[2], 1, "");
+  ASSERT_INT_EQ(unsqueezed->shape[3], 3, "");
+
+  ASSERT_INT_EQ(unsqueezed->strides[0], 12, "");
+  ASSERT_INT_EQ(unsqueezed->strides[1], 1, "");
+  ASSERT_INT_EQ(unsqueezed->strides[2], 4, "");
+  ASSERT_INT_EQ(unsqueezed->strides[3], 4, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(non_cont);
+  matlib_tensor_free(unsqueezed);
 }
 
 CTEST(SUITE_NAME, test_tensor_add_2d) {
