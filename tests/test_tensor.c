@@ -513,6 +513,47 @@ CTEST(SUITE_NAME, test_tensor_permute_reversion) {
   matlib_tensor_free(reversion);
 }
 
+CTEST(SUITE_NAME, test_tensor_permute_unit_dims_contiguous) {
+  size_t shape[] = {1, 2};
+  Tensor *t = matlib_tensor_create(2, shape);
+
+  const size_t axes[] = {1, 0};
+  Tensor *permuted = matlib_tensor_permute(t, axes);
+
+  ASSERT_PTR_NOT_NULL(
+      permuted, "matlib_tensor_permute() should return a valid tensor pointer");
+  ASSERT(
+      permuted->is_contiguous,
+      "Permuting a tensor with >= ndim - 1 size-1 dims should stay contiguous");
+  ASSERT_INT_EQ(permuted->shape[0], 2, "");
+  ASSERT_INT_EQ(permuted->shape[1], 1, "");
+  ASSERT_INT_EQ(permuted->strides[0], 1, "");
+  ASSERT_INT_EQ(permuted->strides[1], 2, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(permuted);
+}
+
+CTEST(SUITE_NAME, test_tensor_permute_non_unit_order_contiguous) {
+  size_t shape[] = {1, 3, 1, 2};
+  Tensor *t = matlib_tensor_create(4, shape);
+
+  const size_t axes[] = {1, 3, 2, 0};
+  Tensor *permuted = matlib_tensor_permute(t, axes);
+
+  ASSERT_PTR_NOT_NULL(
+      permuted, "matlib_tensor_permute() should return a valid tensor pointer");
+  ASSERT(permuted->is_contiguous, "Permuting size-1 dims while keeping shape > "
+                                  "1 order should stay contiguous");
+  ASSERT_INT_EQ(permuted->shape[0], 3, "");
+  ASSERT_INT_EQ(permuted->shape[1], 2, "");
+  ASSERT_INT_EQ(permuted->shape[2], 1, "");
+  ASSERT_INT_EQ(permuted->shape[3], 1, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(permuted);
+}
+
 CTEST(SUITE_NAME, test_tensor_transpose_valid_4d) {
   size_t shape[] = {2, 4, 3, 2};
   Tensor *t = matlib_tensor_zeros(4, shape);
@@ -577,6 +618,44 @@ CTEST(SUITE_NAME, test_tensor_transpose_reversion) {
   matlib_tensor_free(t);
   matlib_tensor_free(transposed);
   matlib_tensor_free(reversion);
+}
+
+CTEST(SUITE_NAME, test_tensor_transpose_unit_dims_contiguous) {
+  size_t shape[] = {1, 2};
+  Tensor *t = matlib_tensor_create(2, shape);
+  Tensor *transposed = matlib_tensor_transpose(t, 0, 1);
+
+  ASSERT_PTR_NOT_NULL(
+      transposed,
+      "matlib_tensor_transpose() should return a valid tensor pointer");
+  ASSERT(transposed->is_contiguous, "Transposing a tensor with >= ndim - 1 "
+                                    "size-1 dims should stay contiguous");
+  ASSERT_INT_EQ(transposed->shape[0], 2, "");
+  ASSERT_INT_EQ(transposed->shape[1], 1, "");
+  ASSERT_INT_EQ(transposed->strides[0], 1, "");
+  ASSERT_INT_EQ(transposed->strides[1], 2, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(transposed);
+}
+
+CTEST(SUITE_NAME, test_tensor_transpose_non_unit_order_contiguous) {
+  size_t shape[] = {1, 3, 1, 2};
+  Tensor *t = matlib_tensor_create(4, shape);
+  Tensor *transposed = matlib_tensor_transpose(t, 0, 1);
+
+  ASSERT_PTR_NOT_NULL(
+      transposed,
+      "matlib_tensor_transpose() should return a valid tensor pointer");
+  ASSERT(transposed->is_contiguous, "Transposing size-1 dims while keeping "
+                                    "shape > 1 order should stay contiguous");
+  ASSERT_INT_EQ(transposed->shape[0], 3, "");
+  ASSERT_INT_EQ(transposed->shape[1], 1, "");
+  ASSERT_INT_EQ(transposed->shape[2], 1, "");
+  ASSERT_INT_EQ(transposed->shape[3], 2, "");
+
+  matlib_tensor_free(t);
+  matlib_tensor_free(transposed);
 }
 
 CTEST(SUITE_NAME, test_tensor_permuted_reshape) {
