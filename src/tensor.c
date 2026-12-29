@@ -271,6 +271,21 @@ Tensor *matlib_tensor_reshape(const Tensor *tensor, size_t new_ndim,
   return new;
 }
 
+bool check_contiguity(const size_t *shape, const size_t *strides, size_t ndim) {
+  size_t expected = 1;
+  for (size_t i = ndim; i > 0; i--) {
+    const size_t idx = i - 1;
+    if (shape[idx] == 1) {
+      continue;
+    }
+    if (strides[idx] != expected) {
+      return false;
+    }
+    expected *= shape[idx];
+  }
+  return true;
+}
+
 Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
   Tensor *new = (Tensor *)malloc(sizeof(Tensor));
   if (new == NULL) {
@@ -298,13 +313,7 @@ Tensor *matlib_tensor_permute(const Tensor *tensor, const size_t *axes) {
     new->strides[i] = tensor->strides[axes[i]];
   }
 
-  new->is_contiguous = true;
-  for (size_t i = 1; i < tensor->ndim; i++) {
-    if (new->strides[i - 1] < new->strides[i]) {
-      new->is_contiguous = false;
-      break;
-    }
-  }
+  new->is_contiguous = check_contiguity(new->shape, new->strides, new->ndim);
 
   return new;
 }
@@ -343,13 +352,7 @@ Tensor *matlib_tensor_transpose(const Tensor *tensor, size_t dim0,
   new->strides[dim0] = new->strides[dim1];
   new->strides[dim1] = tmp_stride;
 
-  new->is_contiguous = true;
-  for (size_t i = 1; i < new->ndim; i++) {
-    if (new->strides[i - 1] < new->strides[i]) {
-      new->is_contiguous = false;
-      break;
-    }
-  }
+  new->is_contiguous = check_contiguity(new->shape, new->strides, new->ndim);
 
   return new;
 }
