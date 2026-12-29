@@ -11,7 +11,7 @@ CFLAGS += $(foreach dir,$(DEP_DIRS),-I$(dir)/include)
 LDFLAGS += $(foreach dir,$(DEP_DIRS),-L$(dir))
 LDFLAGS += $(foreach name,$(DEP_NAMES),-l$(name))
 
-DEP_LIBS := $(foreach dir,$(DEP_DIRS),$(if $(wildcard $(dir)/lib*.a),$(dir)/lib$(notdir $(dir)).a))
+DEP_LIBS := $(foreach dir,$(DEP_DIRS),$(dir)/lib$(notdir $(dir)).a)
 
 LIB_A = libmatlib.a
 
